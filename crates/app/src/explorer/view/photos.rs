@@ -325,7 +325,7 @@ impl Explorer {
                     thumbnails.then(|| arke_core::thumbs::source_size(cell.w.max(cell.h), scale));
                 let own_px = icon_source_px(f32::from(own_icon((cell.w, cell.h), icon)), scale);
                 let image = allowed
-                    .then(|| MediaKey::sized(&dir, &entry, px_size))
+                    .then(|| media.prefer_file_icon(&entry, MediaKey::sized(&dir, &entry, px_size)))
                     .flatten()
                     .and_then(|k| media.get_or_nearby(&k.with_icon_sizes(icon_px, own_px)));
                 div()
@@ -488,6 +488,7 @@ impl Explorer {
         } else {
             std::collections::HashMap::new()
         };
+        let media = self.media.read(cx);
         let key_of = |entry: &Entry, ix: usize| -> Option<MediaKey> {
             let cell = laid.wall.cells.get(ix)?;
             let px = thumbnails.then(|| arke_core::thumbs::source_size(cell.w.max(cell.h), scale));
@@ -496,7 +497,9 @@ impl Explorer {
             } else {
                 MediaKey::unread(&dir, entry, thumbnails)
             };
-            key.map(|k| k.with_icon_sizes(icon_px, own_px(ix)))
+            media
+                .prefer_file_icon(entry, key)
+                .map(|k| k.with_icon_sizes(icon_px, own_px(ix)))
         };
         let key = |ix: usize| {
             let key = match shortcuts.get(&ix) {

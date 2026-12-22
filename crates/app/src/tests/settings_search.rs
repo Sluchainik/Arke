@@ -197,6 +197,7 @@ const START_MENU: &str = if cfg!(windows) {
 /// The rows that change only what Windows does: other systems don't show them, so their search
 /// doesn't find them either.
 const WINDOWS_ONLY: &[&str] = &[
+    "settings.arke_file_icons",
     "settings.fast_copy",
     "settings.fast_recycle",
     "settings.win_e",
@@ -244,6 +245,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "settings.hide_dotfiles",
                 "settings.show_protected",
                 "settings.show_extensions",
+                "settings.arke_file_icons",
                 "settings.show_thumbnails",
                 "settings.network_thumbnails",
                 "settings.folder_sizes",

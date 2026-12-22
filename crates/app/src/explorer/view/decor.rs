@@ -231,7 +231,9 @@ impl Explorer {
                     self.media
                         .update(cx, |media, cx| media.shown_key(path, hit, None, cx))
                 } else {
-                    MediaKey::unread(root, hit, false)
+                    self.media
+                        .read(cx)
+                        .prefer_file_icon(hit, MediaKey::unread(root, hit, false))
                 };
                 key.map(|key| key.with_icon_px(icon_px))
             })

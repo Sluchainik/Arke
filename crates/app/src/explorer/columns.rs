@@ -639,7 +639,8 @@ impl Explorer {
         range: Range<usize>,
         cx: &mut Context<Self>,
     ) -> Vec<Option<ItemPicture>> {
-        if !self.media_ok(dir, cx) {
+        let allowed = self.media_ok(dir, cx);
+        if !allowed && !self.media.read(cx).prefers_windows_file_icons() {
             return Vec::new();
         }
         let icon_px =
@@ -647,10 +648,13 @@ impl Explorer {
         let keys: Vec<Option<MediaKey>> = range
             .map(|ix| {
                 let entry = entries.get(ix)?;
-                let path = dir.join(&*entry.name);
-                let key = self
-                    .media
-                    .update(cx, |media, cx| media.shown_key(path, entry, None, cx))?;
+                let key = if allowed {
+                    let path = dir.join(&*entry.name);
+                    self.media
+                        .update(cx, |media, cx| media.shown_key(path, entry, None, cx))
+                } else {
+                    self.media.read(cx).prefer_file_icon(entry, None)
+                }?;
                 Some(key.with_icon_px(icon_px))
             })
             .collect();

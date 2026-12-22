@@ -668,17 +668,21 @@ impl Explorer {
         } else {
             std::collections::HashMap::new()
         };
+        let media = self.media.read(cx);
         let key = |ix: usize| {
             entries.get(ix).and_then(|e| {
                 let key = if let Some(leads_to) = shortcuts.get(&ix) {
                     leads_to.clone()
-                } else if allowed {
-                    folder_px
-                        .filter(|_| known.as_ref().is_none_or(|here| here.of(e).is_none()))
-                        .and_then(|px| MediaKey::folder_pictures(&dir, e, px))
-                        .or_else(|| MediaKey::sized(&dir, e, thumb_px))
                 } else {
-                    MediaKey::unread(&dir, e, thumb_px.is_some())
+                    let key = if allowed {
+                        folder_px
+                            .filter(|_| known.as_ref().is_none_or(|here| here.of(e).is_none()))
+                            .and_then(|px| MediaKey::folder_pictures(&dir, e, px))
+                            .or_else(|| MediaKey::sized(&dir, e, thumb_px))
+                    } else {
+                        MediaKey::unread(&dir, e, thumb_px.is_some())
+                    };
+                    media.prefer_file_icon(e, key)
                 };
                 key.map(|k| k.with_icon_sizes(icon_px, own_px))
             })
@@ -782,6 +786,9 @@ impl Explorer {
         icon: Pixels,
         cx: &mut Context<Self>,
     ) -> Vec<Option<Arc<RenderImage>>> {
+        if self.media.read(cx).prefers_windows_file_icons() {
+            return Vec::new();
+        }
         let Some(side) = super::cells::app_badge_side(icon) else {
             return Vec::new();
         };

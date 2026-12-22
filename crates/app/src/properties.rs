@@ -374,13 +374,13 @@ impl Properties {
             }
         })
         .detach();
-        this.start_loading();
+        this.start_loading(cx);
         this
     }
 
     // ───────────────────────────── Reading ─────────────────────────────
 
-    fn start_loading(&self) {
+    fn start_loading(&self, cx: &mut App) {
         let services = self.services.clone();
         let index = self.index.clone();
         let table_times = self.table_times.clone();
@@ -429,10 +429,19 @@ impl Properties {
                 &count_tx,
             );
         });
+        let prefer_windows_icons = SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .prefer_windows_file_icons();
         spawn_thread("properties-load", move || {
-            let loaded = read_items(&services, &targets, &mut |rows, details, cluster| {
-                let _ = ready_tx.send((rows.to_vec(), details, cluster));
-            });
+            let loaded = read_items(
+                &services,
+                &targets,
+                prefer_windows_icons,
+                &mut |rows, details, cluster| {
+                    let _ = ready_tx.send((rows.to_vec(), details, cluster));
+                },
+            );
             let _ = tx.send(Msg::Loaded(Box::new(loaded)));
         });
     }

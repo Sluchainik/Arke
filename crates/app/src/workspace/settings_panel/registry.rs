@@ -726,6 +726,15 @@ pub(super) static ROWS: &[Row] = &[
     )
     .holds(on_off!(show_extensions)),
     Row::new(
+        (P::Browsing, G::Shown, 45),
+        "arke-file-icons",
+        "settings.arke_file_icons",
+        files::file_icons,
+    )
+    .when(|_| cfg!(windows))
+    .words(&["settings.reload_file_icons", "Windows"])
+    .holds(on_off!(arke_file_icons)),
+    Row::new(
         (P::Browsing, G::Shown, 50),
         "show-thumbnails",
         "settings.show_thumbnails",

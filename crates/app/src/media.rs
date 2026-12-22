@@ -71,6 +71,7 @@ use parking_lot::Mutex;
 use crate::disk_turns::DiskTurns;
 use crate::explorer::Services;
 use crate::media_budget::{Decoded, Pins};
+use crate::settings::SettingsStore;
 use crate::shell::KnownFolder;
 
 mod cloud;
@@ -618,6 +619,14 @@ fn icon_is_per_file(ext: &str) -> bool {
     false
 }
 
+/// Whether Windows can be asked for a shared icon by extension, without reading the file.
+pub(crate) fn can_ask_type_icon(entry: &Entry) -> bool {
+    entry.kind == arke_core::EntryKind::File
+        && !entry.extension().is_empty()
+        && !wants_system_icon(entry)
+        && !wants_url_icon(entry)
+}
+
 /// Starts the thread that reads the `DefaultIcon` registered for each extension asked about
 /// (`source`; the registry is never read on the UI thread). `changed` runs after answers
 /// arrived, so views ask for the right icons.
@@ -991,6 +1000,8 @@ pub(crate) struct MediaStore {
     pins: Pins<MediaKey, EntityId, WindowId>,
     thumbs: Loader<MediaKey>,
     icons: Loader<MediaKey>,
+    app_icons: Arc<Mutex<AppIcons>>,
+    windows_file_icons: bool,
     videos: Loader<MediaKey>,
     /// Online-only files' cloud thumbnails ([`MediaKind::Cloud`]).
     clouds: Loader<MediaKey>,
@@ -1047,6 +1058,7 @@ pub(crate) struct MediaStore {
     tx: flume::Sender<MediaEvent>,
     _task: Task<()>,
     _window_closed: Subscription,
+    _settings_changed: Subscription,
 }
 
 /// Drive root (`C:\`, the letter in capitals, so `c:\` and `\\?\C:\` share one probe); `None` for
@@ -1269,7 +1281,10 @@ static FOLDER_PICTURES_LOGGED: arke_core::once::Seen = arke_core::once::Seen::ne
 /// icon loader alone: a badge evicted with the decoded pictures and wanted again is taken from
 /// here instead of asking Windows again. Forgotten past [`APP_ICONS_MAX`].
 #[derive(Default)]
-struct AppIcons(Mutex<HashMap<(String, u32), Option<Thumbnail>>>);
+struct AppIcons {
+    revision: u64,
+    entries: HashMap<(String, u32), Option<Thumbnail>>,
+}
 
 /// Badges [`AppIcons`] keeps: one per type and size seen, so a few hundred at most in practice.
 const APP_ICONS_MAX: usize = 512;
@@ -1277,22 +1292,33 @@ const APP_ICONS_MAX: usize = 512;
 impl AppIcons {
     /// The icon for `ext` at `px`, read with `read` the first time.
     fn get(
-        &self,
+        cache: &Mutex<Self>,
         ext: &str,
         px: u32,
         read: impl FnOnce() -> Option<Thumbnail>,
     ) -> Option<Thumbnail> {
         let key = (ext.to_owned(), px);
-        if let Some(icon) = self.0.lock().get(&key) {
-            return icon.clone();
-        }
+        let revision = {
+            let cache = cache.lock();
+            if let Some(icon) = cache.entries.get(&key) {
+                return icon.clone();
+            }
+            cache.revision
+        };
         let icon = read();
-        let mut icons = self.0.lock();
-        if icons.len() >= APP_ICONS_MAX {
-            icons.clear();
+        let mut cache = cache.lock();
+        if cache.revision == revision {
+            if cache.entries.len() >= APP_ICONS_MAX {
+                cache.entries.clear();
+            }
+            cache.entries.insert(key, icon.clone());
         }
-        icons.insert(key, icon.clone());
         icon
+    }
+
+    fn clear(&mut self) {
+        self.revision += 1;
+        self.entries.clear();
     }
 }
 
@@ -1745,11 +1771,12 @@ impl MediaStore {
                 },
             )
         };
+        let app_icons = Arc::<Mutex<AppIcons>>::default();
         let icons = {
             let shell = Arc::clone(&services.shell);
             let fs = Arc::clone(&services.fs);
             let tx = tx.clone();
-            let app_icons = AppIcons::default();
+            let app_icons = Arc::clone(&app_icons);
             let read_before = ReadVersions::default();
             Loader::new("system-icon", 1, move |key: &MediaKey| {
                 // Asked at the size it is drawn at (Windows then returns its hand-made small
@@ -1773,7 +1800,7 @@ impl MediaStore {
                     }
                     MediaKind::AppBadge => key.type_icon_extension().and_then(|ext| {
                         let px = icon_request_px(key.px);
-                        app_icons.get(ext, key.px, || shell.app_icon(ext, px))
+                        AppIcons::get(&app_icons, ext, key.px, || shell.app_icon(ext, px))
                     }),
                     _ => match key.type_icon_extension() {
                         Some(ext) => shell.type_icon(ext, key.px),
@@ -1904,12 +1931,23 @@ impl MediaStore {
                 }
             });
         });
+        let settings = SettingsStore::global(cx);
+        let windows_file_icons = settings.read(cx).settings.prefer_windows_file_icons();
+        let settings_changed = cx.observe(&settings, |store, settings, cx| {
+            let prefer = settings.read(cx).settings.prefer_windows_file_icons();
+            if store.windows_file_icons != prefer {
+                store.windows_file_icons = prefer;
+                cx.notify();
+            }
+        });
         Self {
             services,
             decoded: Decoded::new(CACHE_BUDGET),
             pins: Pins::default(),
             thumbs,
             icons,
+            app_icons,
+            windows_file_icons,
             videos,
             clouds,
             pdfs,
@@ -1937,6 +1975,7 @@ impl MediaStore {
             tx,
             _task: task,
             _window_closed: window_closed,
+            _settings_changed: settings_changed,
         }
     }
 
@@ -2050,6 +2089,7 @@ impl MediaStore {
             return;
         };
         store.update(cx, |store, cx| {
+            store.app_icons.lock().clear();
             let icon = |key: &MediaKey| {
                 matches!(
                     key.kind,
@@ -2508,9 +2548,48 @@ impl MediaStore {
         cx: &mut Context<Self>,
     ) -> Option<MediaKey> {
         if !is_file_link(entry) {
-            return MediaKey::at(path, entry, px);
+            return self.prefer_file_icon(entry, MediaKey::at(path, entry, px));
         }
-        self.shortcut_leads_to(&path, entry, cx)?.key(px)
+        let prefer = self.windows_file_icons;
+        let target = self.shortcut_leads_to(&path, entry, cx)?;
+        let key = target.key(px);
+        let fallback = (prefer && can_ask_type_icon(&target.entry))
+            .then(|| MediaKey::of_type(target.entry.extension(), MediaKind::SystemIcon, 0));
+        self.with_file_icon_fallback(key, || fallback)
+    }
+
+    pub(crate) const fn prefers_windows_file_icons(&self) -> bool {
+        self.windows_file_icons
+    }
+
+    /// Prefer the registered type icon where Arke would draw its own. Leave pictures and
+    /// per-file icons alone, including pictures that are still loading.
+    pub(crate) fn prefer_file_icon(
+        &self,
+        entry: &Entry,
+        key: Option<MediaKey>,
+    ) -> Option<MediaKey> {
+        self.with_file_icon_fallback(key, || {
+            can_ask_type_icon(entry)
+                .then(|| MediaKey::of_type(entry.extension(), MediaKind::SystemIcon, 0))
+        })
+    }
+
+    fn with_file_icon_fallback(
+        &self,
+        key: Option<MediaKey>,
+        fallback: impl FnOnce() -> Option<MediaKey>,
+    ) -> Option<MediaKey> {
+        if self.windows_file_icons
+            && key.as_ref().is_none_or(|key| {
+                key.kind.is_picture()
+                    && self.decoded.contains(key)
+                    && self.decoded.image(key).is_none()
+            })
+        {
+            return fallback().or(key);
+        }
+        key
     }
 
     /// What the symbolic link to a file at `path` (listed as `entry`) leads to, once
@@ -2959,10 +3038,33 @@ mod icon_fit_tests {
 
 #[cfg(test)]
 mod app_badge_tests {
-    use super::{MediaKey, MediaKind};
-    use arke_core::{Entry, EntryKind};
     use std::path::PathBuf;
 
+    use arke_core::{Entry, EntryKind};
+
+    use super::{AppIcons, MediaKey, MediaKind, Mutex, Thumbnail};
+
+    #[test]
+    fn reloading_file_icons_does_not_cache_an_old_badge_result() {
+        let cache = Mutex::new(AppIcons::default());
+        assert!(
+            AppIcons::get(&cache, "txt", 16, || {
+                cache.lock().clear();
+                None
+            })
+            .is_none()
+        );
+        assert!(
+            AppIcons::get(&cache, "txt", 16, || {
+                Some(Thumbnail {
+                    width: 16,
+                    height: 16,
+                    rgba: vec![255; 16 * 16 * 4],
+                })
+            })
+            .is_some()
+        );
+    }
     fn file(name: &str) -> Entry {
         Entry::new(name, EntryKind::File, 10, None, 0)
     }

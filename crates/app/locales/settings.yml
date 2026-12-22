@@ -3029,6 +3029,54 @@ settings.show_extensions:
   it: Mostra estensioni dei nomi file
   pl: Pokaż rozszerzenia nazw plików
   uk: Показувати розширення імен файлів
+settings.arke_file_icons:
+  en: "Use Arke file icons"
+  zh-TW: "使用 Arke 檔案圖示"
+  zh-CN: "使用 Arke 文件图标"
+  de: Dateisymbole von Arke verwenden
+  es: Usar los iconos de archivo de Arke
+  pt-BR: Usar os ícones de arquivo do Arke
+  ja: Arke のファイルアイコンを使う
+  ru: "Использовать значки файлов Arke"
+  fr: "Utiliser les icônes de fichier d’Arke"
+  ko: "Arke 파일 아이콘 사용"
+  th: "ใช้ไอคอนไฟล์ของ Arke"
+  vi: Dùng biểu tượng tệp của Arke
+  it: Usa le icone dei file di Arke
+  pl: Używaj ikon plików Arke
+  uk: Використовувати значки файлів Arke
+settings.arke_file_icons_desc:
+  en: "Turn off to prefer Windows icons for file types"
+  zh-TW: "關閉後優先使用 Windows 的檔案類型圖示"
+  zh-CN: "关闭后优先使用 Windows 的文件类型图标"
+  de: Ausschalten, um Symbole von Windows für Dateitypen zu bevorzugen
+  es: Desactiva esta opción para dar prioridad a los iconos de Windows para los tipos de archivo
+  pt-BR: Desative para dar preferência aos ícones do Windows para os tipos de arquivo
+  ja: オフにすると、ファイルの種類ごとに Windows のアイコンを優先します
+  ru: "Отключите, чтобы отдавать предпочтение значкам типов файлов Windows"
+  fr: "Désactivez cette option pour privilégier les icônes de Windows selon le type de fichier"
+  ko: "끄면 파일 형식에 맞는 Windows 아이콘을 우선 사용합니다"
+  th: "ปิดเพื่อให้ใช้ไอคอนของ Windows สำหรับประเภทไฟล์ก่อน"
+  vi: Tắt để ưu tiên biểu tượng của Windows theo loại tệp
+  it: Disattiva per dare priorità alle icone di Windows per i tipi di file
+  pl: Wyłącz, aby preferować ikony typów plików systemu Windows
+  uk: Вимкніть, щоб надавати перевагу значкам типів файлів Windows
+settings.reload_file_icons:
+  en: "Reload icons"
+  zh-TW: "重新載入圖示"
+  zh-CN: "重新加载图标"
+  de: Symbole neu laden
+  es: Recargar iconos
+  pt-BR: Recarregar ícones
+  ja: アイコンを再読み込み
+  ru: "Перезагрузить значки"
+  fr: "Recharger les icônes"
+  ko: "아이콘 다시 불러오기"
+  th: "โหลดไอคอนใหม่"
+  vi: Tải lại biểu tượng
+  it: Ricarica le icone
+  pl: Wczytaj ikony ponownie
+  uk: Перезавантажити значки
 settings.show_thumbnails:
   en: "Show thumbnails"
   zh-TW: "顯示縮圖"

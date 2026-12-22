@@ -355,8 +355,10 @@ struct FakeShell {
     /// Copies and moves count each item they were given as done, as Windows' engine does.
     counts_done: std::sync::atomic::AtomicBool,
     icons: Mutex<Vec<PathBuf>>,
-    /// Extensions asked for their registered type icon. Only `dwg` has one (a CAD program's).
+    /// Extensions asked for their registered type icon.
     type_icons: Mutex<Vec<String>>,
+    /// Extensions with an icon in addition to `dwg` (a CAD program's).
+    type_icon_types: Mutex<Vec<String>>,
     /// The sizes those type icons were asked at, in the same order.
     type_icon_sizes: Mutex<Vec<u32>>,
     /// Extensions whose default app's icon was asked for (#280).
@@ -2316,9 +2318,10 @@ impl Shell for FakeShell {
             !arke_core::fs::is_ui_thread(),
             "type_icon called on the UI thread"
         );
+        let has = ext == "dwg" || self.type_icon_types.lock().iter().any(|t| t == ext);
         self.type_icons.lock().push(ext.to_owned());
         self.type_icon_sizes.lock().push(px);
-        (ext == "dwg").then(|| arke_core::thumbs::Thumbnail {
+        has.then(|| arke_core::thumbs::Thumbnail {
             width: 48,
             height: 48,
             rgba: vec![255; 48 * 48 * 4],

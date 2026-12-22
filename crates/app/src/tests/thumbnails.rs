@@ -164,6 +164,90 @@ fn unknown_types_get_the_registered_icon(cx: &mut TestAppContext) {
     );
 }
 
+#[gpui::test]
+#[cfg(windows)]
+fn windows_file_icons_can_be_selected_and_reloaded(cx: &mut TestAppContext) {
+    let dir = r"C:\file-icons";
+    let fs = FakeFs::new();
+    let photo = png_bytes(160, 120);
+    fs.insert_dir(
+        dir,
+        vec![
+            file("notes.txt", 100),
+            file("readme.md", 100),
+            file("picture.png", photo.len() as u64),
+            Entry::new("Folder", EntryKind::Dir, 0, None, 0x10),
+        ],
+    );
+    let photo_path = Path::new(dir).join("picture.png");
+    fs.set_content(&photo_path, photo);
+    let shell = Arc::new(FakeShell::default());
+    shell
+        .type_icon_types
+        .lock()
+        .extend(["txt".to_owned(), "png".to_owned()]);
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), dir);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(dir));
+    view.update(cx, |v, cx| {
+        v.pick_view_mode(crate::explorer::ViewMode::Icons, cx);
+    });
+
+    let photo = (photo_path, MediaKind::Thumbnail);
+    let system = |ext| (PathBuf::from(format!("*.{ext}")), MediaKind::SystemIcon);
+    wait_until_app(cx, &view, "photo thumbnail", |v, cx| {
+        v.media.read(cx).loaded().contains(&photo)
+    });
+    assert!(shell.type_icons.lock().is_empty());
+
+    let settings = |cx: &mut VisualTestContext| {
+        cx.dispatch_action(crate::workspace::OpenSettings);
+        cx.run_until_parked();
+        settings_category(cx, &t!("settings.page_browsing"));
+    };
+    settings(cx);
+    press_as(cx, "Switch", &t!("settings.arke_file_icons"));
+    close_settings(cx);
+    wait_until_app(cx, &view, "Windows file type icons", |v, cx| {
+        v.media.read(cx).loaded().contains(&system("txt"))
+            && shell.type_icons.lock().iter().any(|ext| ext == "md")
+    });
+    let loaded = loaded_media(&view, cx);
+    assert!(loaded.contains(&photo), "thumbnails still take priority");
+    assert!(!loaded.contains(&system("md")), "no registered icon yet");
+    assert!(
+        shell.icons.lock().is_empty(),
+        "no file was read for its icon"
+    );
+
+    shell.type_icon_types.lock().push("md".to_owned());
+    settings(cx);
+    press_as(
+        cx,
+        "Button",
+        &format!(
+            "{}, {}",
+            t!("settings.arke_file_icons"),
+            t!("settings.reload_file_icons")
+        ),
+    );
+    close_settings(cx);
+    wait_until_app(cx, &view, "new icon after reload", |v, cx| {
+        v.media.read(cx).loaded().contains(&system("md"))
+            && shell
+                .type_icons
+                .lock()
+                .iter()
+                .filter(|&ext| ext == "txt")
+                .count()
+                >= 2
+    });
+    assert!(loaded_media(&view, cx).contains(&photo));
+    let mut asked = shell.type_icons.lock().clone();
+    asked.sort();
+    assert_eq!(asked, ["md", "md", "txt", "txt"]);
+}
+
 /// A type whose registered icon is the file itself (`DefaultIcon` `%1`) has no icon by extension
 /// (Windows gives the blank document), so each file is asked for its own, like `.ico`. Other
 /// unknown types keep one shared icon per extension. The registry is read off the UI thread, so

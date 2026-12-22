@@ -2902,7 +2902,10 @@ impl RecycleBin {
                 } else {
                     MediaKey::type_icon(&entry)
                 };
-                key.map(|key| key.with_icon_sizes(icon_px, own_px))
+                media
+                    .read(cx)
+                    .prefer_file_icon(&entry, key)
+                    .map(|key| key.with_icon_sizes(icon_px, own_px))
             })
             .collect();
         let view = cx.entity_id();

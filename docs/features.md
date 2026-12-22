@@ -27,7 +27,10 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - File icons of Arke's own that tell about 40 kinds of file apart by shape; source code, PDF and
   scripts say what they are even in a list, and zip, rar and 7z differ in color. In the icons view
   they carry the icon of the app that opens the file in a corner. Types Arke has no icon for get
-  Windows' icon, or their extension on a page when Windows has none.
+  Windows' icon, or their extension on a page when Windows has none. Turn off **Use Arke file
+  icons** in Settings › Browsing to prefer Windows' registered icons for file types. Folders and
+  thumbnails are unchanged. **Reload icons** picks up changes by asking for the icons again
+  without clearing the thumbnail cache.
 - The Photos view (Ctrl+Shift+9) lays pictures out in close columns at their own shapes, none
   cropped, with the month on top and the years along the scrollbar.
 - The List view (Ctrl+Shift+5), as in File Explorer: small icons and names running down a column

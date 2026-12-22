@@ -23,6 +23,7 @@ const HERO_DECODE: u32 = 320;
 pub(super) fn read_items(
     services: &Services,
     targets: &[(PathBuf, bool)],
+    prefer_windows_icons: bool,
     ready: &mut dyn FnMut(&[Row], FileDetails, u64),
 ) -> Loaded {
     let shell = &services.shell;
@@ -87,7 +88,9 @@ pub(super) fn read_items(
     let (icon, picture, photo) = leads_to
         .as_ref()
         .or(single)
-        .map_or((None, false, None), |r| hero_of(services, r));
+        .map_or((None, false, None), |r| {
+            hero_of(services, r, prefer_windows_icons)
+        });
     // The mark is looked for on files that are here; a cloud file that is not is left alone.
     let blocked = single
         .filter(|r| !r.entry.is_dir_like() && !r.entry.is_cloud_placeholder())
@@ -116,9 +119,13 @@ pub(super) fn read_items(
 }
 
 /// The big picture at the top: a photo or a frame of a video where there is one, else the icon
-/// Windows has for the item. A cloud file that is not on this device is never opened for it
-/// (`can_thumbnail` and `wants_system_icon` leave those out), so it gets the kind icon.
-fn hero_of(services: &Services, row: &Row) -> (Option<Arc<RenderImage>>, bool, Option<PhotoMeta>) {
+/// chosen for the item. A cloud file that is not on this device is never opened for it;
+/// Windows can still be asked for the icon by extension.
+fn hero_of(
+    services: &Services,
+    row: &Row,
+    prefer_windows_icons: bool,
+) -> (Option<Arc<RenderImage>>, bool, Option<PhotoMeta>) {
     let entry = &row.entry;
     if can_thumbnail(entry)
         && let Ok(bytes) = services
@@ -151,7 +158,9 @@ fn hero_of(services: &Services, row: &Row) -> (Option<Arc<RenderImage>>, bool, O
         services
             .shell
             .file_icon(&row.path, crate::media::SYSTEM_ICON_SIZE)
-    } else if wants_type_icon(entry) {
+    } else if wants_type_icon(entry)
+        || (prefer_windows_icons && crate::media::can_ask_type_icon(entry))
+    {
         services.shell.type_icon(entry.extension(), 0)
     } else {
         None

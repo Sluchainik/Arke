@@ -1129,6 +1129,8 @@ pub(crate) struct Settings {
     pub(crate) start_location: StartLocation,
     /// Show file extensions. When off the list shows only the stem; rename still edits the full name.
     pub(crate) show_extensions: bool,
+    /// Prefer Arke's file type icons to Windows' registered ones.
+    pub(crate) arke_file_icons: bool,
     /// Thumbnails for images in grid view; type icons when off.
     pub(crate) show_thumbnails: bool,
     /// Thumbnails on network locations too (shares and mapped drives; never SFTP, WebDAV, FTP or
@@ -1433,6 +1435,7 @@ impl Default for Settings {
             show_hidden: false,
             start_location: StartLocation::default(),
             show_extensions: true,
+            arke_file_icons: true,
             show_thumbnails: true,
             network_thumbnails: true,
             sort_by: SortBy::default(),
@@ -1534,6 +1537,11 @@ pub(crate) const NET_PLACES_MAX: usize = 6;
 const NET_PLACES_REMOVED_MAX: usize = 100;
 
 impl Settings {
+    /// This preference is offered only on Windows.
+    pub(crate) const fn prefer_windows_file_icons(&self) -> bool {
+        cfg!(windows) && !self.arke_file_icons
+    }
+
     /// Default sort from settings.
     pub(crate) fn default_sort(&self) -> SortSpec {
         SortSpec::by(
@@ -4632,6 +4640,18 @@ mod tests {
         assert_eq!(old.menu_hidden, ["archive", "extract"]);
         let new = read(br#"{"version": 3, "menu_hidden": ["archive"]}"#);
         assert_eq!(new.menu_hidden, ["archive"]);
+    }
+
+    #[test]
+    fn arke_file_icons_stay_off_after_saving() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("settings.json");
+        std::fs::write(&path, br#"{"version": 4}"#).unwrap();
+        let mut settings = load(&path).unwrap();
+        assert!(settings.arke_file_icons, "older settings keep Arke's icons");
+        settings.arke_file_icons = false;
+        save(&path, &settings).unwrap();
+        assert!(!load(&path).unwrap().arke_file_icons);
     }
 
     /// Thumbnails on network locations are on by default, and a file written while they were off

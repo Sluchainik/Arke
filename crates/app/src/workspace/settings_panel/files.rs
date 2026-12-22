@@ -91,6 +91,23 @@ on_off_row!(
     folder_sizes
 );
 
+pub(super) fn file_icons(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let toggle = switch("arke-file-icons", p.s.arke_file_icons, |st| {
+        st.arke_file_icons = !st.arke_file_icons;
+    });
+    let reload = text_button(
+        "reload-file-icons",
+        t!("settings.reload_file_icons"),
+        cx.listener(|_, _: &ClickEvent, _, cx| crate::media::MediaStore::reread_icons(cx)),
+    );
+    card(
+        Icon::ViewGrid,
+        t!("settings.arke_file_icons"),
+        Some(t!("settings.arke_file_icons_desc")),
+        two_controls(reload, theme::s_12(), toggle),
+    )
+}
+
 /// "Show thumbnails"; network locations have a line of their own under it.
 pub(super) fn thumbnails(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     card(
